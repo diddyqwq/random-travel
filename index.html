@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎯 随机旅行转盘 - 下一个目的地由飞镖决定！</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --gold: #e2b04a;
+    --accent: #e94560;
+    --text: #eee;
+    --text-secondary: #aaa;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse at center, rgba(233,68,96,0.08) 0%, transparent 70%),
+      radial-gradient(ellipse at 20% 80%, rgba(226,176,74,0.06) 0%, transparent 50%);
+    font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  /* ===== 顶部标题栏 ===== */
+  .header {
+    text-align: center;
+    padding: 18px 20px 8px;
+    z-index: 10;
+  }
+  .header h1 {
+    font-size: 2rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--gold), #f5d78c, var(--gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 4px;
+  }
+  .header .subtitle {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin-top: 4px;
+    letter-spacing: 2px;
+  }
+
+  /* ===== 主舞台 ===== */
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 100%;
+    min-height: 0;
+  }
+
+  #wheelCanvas {
+    cursor: default;
+    filter: drop-shadow(0 0 40px rgba(226,176,74,0.2));
+    transition: filter 0.3s;
+    border-radius: 50%;
+  }
+  #wheelCanvas.dart-mode {
+    cursor: none;
+    filter: drop-shadow(0 0 60px rgba(226,176,74,0.5));
+  }
+
+  /* ===== 飞镖光标 ===== */
+  .dart-cursor {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9999;
+    font-size: 36px;
+    transform: translate(-8px, -32px) rotate(-30deg);
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+    display: none;
+    transition: transform 0.05s ease-out;
+  }
+  .dart-cursor.active { display: block; }
+
+  /* ===== 控制按钮 ===== */
+  .controls {
+    display: flex;
+    gap: 16px;
+    padding: 12px 20px 20px;
+    z-index: 10;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    padding: 12px 36px;
+    border: none;
+    border-radius: 50px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: inherit;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #c0392b);
+    color: #fff;
+    box-shadow: 0 6px 24px rgba(233,68,96,0.35);
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 32px rgba(233,68,96,0.5);
+  }
+  .btn-primary:active {
+    transform: translateY(0);
+    box-shadow: 0 4px 16px rgba(233,68,96,0.3);
+  }
+  .btn-primary:disabled {
+    background: #555;
+    box-shadow: none;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 2px solid rgba(255,255,255,0.25);
+  }
+  .btn-secondary:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+    box-shadow: 0 0 20px rgba(226,176,74,0.15);
+  }
+
+  /* ===== 统计栏 ===== */
+  .stats {
+    display: flex;
+    gap: 24px;
+    padding: 0 20px 6px;
+    z-index: 10;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    letter-spacing: 1px;
+  }
+  .stats span { color: var(--gold); font-weight: 700; }
+
+  /* ===== 结果弹窗 ===== */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(6px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  .modal-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .modal {
+    background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px;
+    padding: 36px 32px 28px;
+    max-width: 440px;
+    width: 90%;
+    text-align: center;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+    transform: translateY(20px) scale(0.95);
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .modal-overlay.show .modal {
+    transform: translateY(0) scale(1);
+  }
+  .modal .emoji-big {
+    font-size: 64px;
+    display: block;
+    margin-bottom: 8px;
+    animation: bounce 0.6s ease-in-out infinite alternate;
+  }
+  @keyframes bounce {
+    from { transform: translateY(0); }
+    to { transform: translateY(-10px); }
+  }
+  .modal .city-name {
+    font-size: 2rem;
+    font-weight: 900;
+    color: var(--gold);
+    letter-spacing: 3px;
+    margin-bottom: 4px;
+  }
+  .modal .city-province {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+  }
+  .modal .city-desc {
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 0.95rem;
+    margin-bottom: 20px;
+    text-align: left;
+    background: rgba(255,255,255,0.03);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .modal .city-desc strong {
+    color: var(--gold);
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.9rem;
+    letter-spacing: 1px;
+  }
+  .modal .btn-close {
+    padding: 10px 40px;
+    border-radius: 50px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+    font-weight: 700;
+    letter-spacing: 2px;
+    font-family: inherit;
+    transition: all 0.3s;
+  }
+  .modal .btn-close:hover {
+    background: #c0392b;
+    box-shadow: 0 6px 20px rgba(233,68,96,0.4);
+  }
+
+  /* ===== 已访问列表面板 ===== */
+  .visited-panel {
+    position: fixed;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 20;
+    background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px;
+    padding: 14px 10px;
+    max-height: 60vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 70px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  }
+  .visited-panel .vp-title {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+    text-align: center;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    margin-bottom: 4px;
+  }
+  .visited-panel .vp-item {
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    text-align: center;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.02);
+    cursor: default;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .visited-panel .vp-item:hover {
+    color: var(--text);
+    background: rgba(255,255,255,0.06);
+  }
+  .visited-panel .vp-empty {
+    color: rgba(255,255,255,0.2);
+    font-size: 0.7rem;
+    text-align: center;
+    padding: 10px 0;
+  }
+
+  /* ===== 历史记录浮窗 ===== */
+  .history-toggle {
+    position: fixed;
+    right: 20px;
+    bottom: 30px;
+    z-index: 20;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--gold);
+    font-size: 1.2rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s;
+  }
+  .history-toggle:hover {
+    border-color: var(--gold);
+    box-shadow: 0 4px 16px rgba(226,176,74,0.2);
+  }
+
+  /* ===== 飞镖击中动画粒子 ===== */
+  .particle {
+    position: fixed;
+    pointer-events: none;
+    z-index: 150;
+    font-size: 20px;
+    animation: particle-fly 0.8s ease-out forwards;
+  }
+  @keyframes particle-fly {
+    0% { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0); }
+  }
+
+  /* ===== 响应式 ===== */
+  @media (max-width: 768px) {
+    .header h1 { font-size: 1.4rem; letter-spacing: 2px; }
+    .visited-panel { right: 4px; min-width: 50px; padding: 8px 4px; }
+    .visited-panel .vp-item { font-size: 0.65rem; }
+    .btn { padding: 10px 24px; font-size: 0.9rem; }
+    .modal { padding: 24px 20px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 标题 -->
+<div class="header">
+  <h1>🎯 随机旅行转盘</h1>
+  <div class="subtitle">让飞镖决定你的下一站</div>
+</div>
+
+<!-- 统计 -->
+<div class="stats">
+  可选城市 <span id="statAvailable">--</span> &nbsp;|&nbsp;
+  已去过 <span id="statVisited">0</span> &nbsp;|&nbsp;
+  命中率 <span id="statRate">--</span>
+</div>
+
+<!-- 主舞台 -->
+<div class="stage">
+  <canvas id="wheelCanvas"></canvas>
+</div>
+
+<!-- 飞镖光标 -->
+<div class="dart-cursor" id="dartCursor">🎯</div>
+
+<!-- 控制 -->
+<div class="controls">
+  <button class="btn btn-primary" id="btnStart" onclick="startSpin()">🎪 开始旋转</button>
+  <button class="btn btn-secondary" id="btnReset" onclick="resetVisited()">🔄 重置记录</button>
+</div>
+
+<!-- 已访问面板 -->
+<div class="visited-panel" id="visitedPanel">
+  <div class="vp-title">📋 已去过</div>
+  <div class="vp-empty" id="vpEmpty">暂无记录</div>
+</div>
+
+<!-- 历史记录按钮 -->
+<button class="history-toggle" onclick="toggleVisitedPanel()" title="查看/隐藏记录">📋</button>
+
+<!-- 结果弹窗 -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <span class="emoji-big" id="modalEmoji">🎯</span>
+    <div class="city-name" id="modalCity"></div>
+    <div class="city-province" id="modalProvince"></div>
+    <div class="city-desc" id="modalDesc"></div>
+    <button class="btn-close" onclick="closeModal()">收进旅行清单 ✈️</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 城市数据：全国所有可交通到达的城市（含简介 & 关键景点）
+// ============================================================
+const CITIES = [
+  // 直辖市
+  {name:"北京", province:"直辖市", desc:"千年古都，现代中国的政治文化中心。故宫的红墙金瓦、长城的巍峨蜿蜒、胡同里的人间烟火——一座永远探索不完的城市。", spots:"故宫、长城、颐和园、天坛、798艺术区"},
+  {name:"上海", province:"直辖市", desc:"外滩的万国建筑与陆家嘴的摩天大楼隔江相望，弄堂里的咖啡馆藏着旧时光。魔都的魅力在于传统与未来的极致碰撞。", spots:"外滩、迪士尼、豫园、南京路、新天地"},
+  {name:"天津", province:"直辖市", desc:"海河穿城而过，五大道的小洋楼讲述着百年租界故事。相声茶馆里的笑声、煎饼果子的香气，是天津独有的松弛感。", spots:"五大道、天津之眼、古文化街、盘山"},
+  {name:"重庆", province:"直辖市", desc:"山在城中，城在山上。轻轨穿楼、洪崖洞夜景如梦似幻，一顿地道火锅是对这座8D魔幻城市最好的致敬。", spots:"洪崖洞、解放碑、磁器口、武隆天坑、长江索道"},
+
+  // 河北
+  {name:"石家庄", province:"河北", desc:"京畿重地，西倚太行。正定古城藏着隆兴寺的千年佛像，是华北平原上一座被低估的历史名城。", spots:"正定古城、隆兴寺、赵州桥、西柏坡"},
+  {name:"唐山", province:"河北", desc:"涅槃重生的工业名城，清东陵的石像生静静守护着清代皇家陵寝。", spots:"清东陵、南湖、滦州古城"},
+  {name:"秦皇岛", province:"河北", desc:"渤海之滨的避暑胜地，山海关雄踞天下第一关，北戴河的沙滩是北京人夏日的集体记忆。", spots:"山海关、北戴河、老龙头、鸽子窝"},
+  {name:"保定", province:"河北", desc:"直隶总督署见证了半部清史，白洋淀的芦苇荡里藏着雁翎队的传奇。", spots:"直隶总督署、白洋淀、野三坡、古莲花池"},
+  {name:"承德", province:"河北", desc:"避暑山庄集南北园林之大成，外八庙的金顶在阳光下熠熠生辉，是清代皇帝的夏宫。", spots:"避暑山庄、外八庙、磬锤峰"},
+  {name:"张家口", province:"河北", desc:"冬奥之城，草原天路蜿蜒于坝上，崇礼的滑雪场是冬日乐园。", spots:"草原天路、崇礼滑雪、大境门"},
+  {name:"邯郸", province:"河北", desc:"三千年的古城，成语典故之乡。娲皇宫悬于峭壁之上，是华夏文明的源头之一。", spots:"娲皇宫、丛台公园、京娘湖"},
+
+  // 山西
+  {name:"太原", province:"山西", desc:"三晋大地的心脏，晋祠的宋代侍女像穿越千年依然微笑。面食之都，一碗刀削面能治愈旅途的疲惫。", spots:"晋祠、山西博物院、双塔寺"},
+  {name:"大同", province:"山西", desc:"云冈石窟的五万尊佛像震撼人心，悬空寺挂在绝壁上已1500年，是建筑史上的奇迹。", spots:"云冈石窟、悬空寺、恒山、华严寺"},
+  {name:"平遥", province:"山西", desc:"中国保存最完整的明清古城，走在青石板路上仿佛穿越回晋商鼎盛时代。", spots:"平遥古城、日升昌票号、双林寺"},
+  {name:"五台山", province:"山西", desc:"中国四大佛教名山之首，清凉世界，文殊菩萨的道场。寺庙林立，钟声悠远。", spots:"五爷庙、黛螺顶、菩萨顶、显通寺"},
+  {name:"临汾", province:"山西", desc:"壶口瀑布咆哮着黄河的怒吼，洪洞大槐树是无数华人心中的根。", spots:"壶口瀑布、洪洞大槐树、尧庙"},
+  {name:"运城", province:"山西", desc:"关公故里，盐湖在阳光下呈现七彩，永乐宫的元代壁画精美绝伦。", spots:"关帝庙、运城盐湖、永乐宫、鹳雀楼"},
+
+  // 内蒙古
+  {name:"呼和浩特", province:"内蒙古", desc:"青城之下，大召寺的金顶映着草原的蓝天。蒙牛与伊利的故乡，奶香弥漫整座城市。", spots:"大召寺、内蒙古博物院、昭君墓"},
+  {name:"呼伦贝尔", province:"内蒙古", desc:"世界四大草原之一，夏日的绿色海洋与冬日的冰雪世界同样令人窒息。", spots:"呼伦贝尔草原、满洲里国门、额尔古纳湿地"},
+  {name:"鄂尔多斯", province:"内蒙古", desc:"成吉思汗陵守护着一代天骄的秘密，响沙湾的沙子会唱歌。", spots:"成吉思汗陵、响沙湾、康巴什"},
+  {name:"包头", province:"内蒙古", desc:"草原钢城，五当召的藏式建筑在草原深处如莲花绽放。", spots:"五当召、赛汗塔拉草原、希拉穆仁"},
+  {name:"赤峰", province:"内蒙古", desc:"红山文化的发源地，乌兰布统的秋色是摄影师的终极梦想。", spots:"乌兰布统、达里诺尔湖、阿斯哈图石林"},
+  {name:"阿拉善", province:"内蒙古", desc:"胡杨林在秋天燃烧成金色的海，额济纳的星空是城市人最奢侈的梦想。", spots:"额济纳胡杨林、巴丹吉林沙漠、居延海"},
+
+  // 东北
+  {name:"沈阳", province:"辽宁", desc:"一朝发祥地，两代帝王都。沈阳故宫虽小却精美，烤鸡架的香气飘满中街的夜空。", spots:"沈阳故宫、张氏帅府、北陵公园、中街"},
+  {name:"大连", province:"辽宁", desc:"北方明珠，星海广场直面大海，有轨电车叮叮当当地穿过百年老街，海鲜与海风一样自由。", spots:"星海广场、老虎滩、金石滩、旅顺口"},
+  {name:"丹东", province:"辽宁", desc:"鸭绿江对岸就是朝鲜，断桥静静诉说着历史。秋天的银杏大道铺满金黄。", spots:"鸭绿江断桥、凤凰山、天桥沟"},
+  {name:"长春", province:"吉林", desc:"汽车城与电影城，伪满皇宫记录着一段特殊历史。净月潭的林海雪原是冬日童话。", spots:"伪满皇宫、净月潭、长影世纪城"},
+  {name:"吉林", province:"吉林", desc:"雾凇之都，松花江畔的树挂在冬日清晨晶莹剔透，如入仙境。", spots:"雾凇岛、松花湖、北山公园"},
+  {name:"长白山", province:"吉林", desc:"天池如一块蓝宝石镶嵌在火山口，神秘而壮美。冬季的粉雪是滑雪爱好者的天堂。", spots:"长白山天池、长白瀑布、地下森林、滑雪场"},
+  {name:"哈尔滨", province:"黑龙江", desc:"冰城夏都，索菲亚大教堂的洋葱顶在雪中如梦似幻。冰雪大世界的冰雕让冬天变得炽热。", spots:"冰雪大世界、中央大街、索菲亚教堂、太阳岛"},
+  {name:"漠河", province:"黑龙江", desc:"中国最北端，北极村的极光与白夜是大自然最慷慨的馈赠。在这里，你可以寄出一封来自中国最北的明信片。", spots:"北极村、龙江第一湾、九曲十八弯"},
+  {name:"齐齐哈尔", province:"黑龙江", desc:"鹤城扎龙自然保护区是丹顶鹤的故乡，一望无际的芦苇荡让人忘却尘嚣。", spots:"扎龙自然保护区、明月岛、龙沙公园"},
+  {name:"牡丹江", province:"黑龙江", desc:"镜泊湖的吊水楼瀑布气势磅礴，地下森林奇观让人叹为观止。", spots:"镜泊湖、地下森林、雪乡"},
+
+  // 江苏
+  {name:"南京", province:"江苏", desc:"六朝古都，梧桐大道勾勒出最浪漫的城市轮廓。秦淮河的桨声灯影、中山陵的庄严肃穆，是南京的AB面。", spots:"中山陵、夫子庙、明孝陵、南京博物院、玄武湖"},
+  {name:"苏州", province:"江苏", desc:"园林甲天下，拙政园的借景之妙让人拍案叫绝。小桥流水，吴侬软语，是中国人心中最江南的模样。", spots:"拙政园、虎丘、平江路、周庄、苏州博物馆"},
+  {name:"无锡", province:"江苏", desc:"太湖佳绝处，鼋头渚的樱花雨落满春天。灵山大佛俯瞰众生，拈花湾的禅意让人沉静。", spots:"鼋头渚、灵山大佛、拈花湾、惠山古镇"},
+  {name:"扬州", province:"江苏", desc:"烟花三月下扬州，瘦西湖的二十四桥明月夜，是李白留给后世最美的广告词。早茶文化不输广州。", spots:"瘦西湖、个园、大明寺、东关街"},
+  {name:"常州", province:"江苏", desc:"中华恐龙园的恐龙IP让全城年轻，天目湖的鱼头汤鲜美无比。", spots:"中华恐龙园、天目湖、淹城春秋乐园"},
+  {name:"徐州", province:"江苏", desc:"两汉文化的发源地，汉兵马俑与汉画像石讲述着楚汉争霸的故事。", spots:"云龙湖、汉文化景区、龟山汉墓"},
+  {name:"南通", province:"江苏", desc:"近代第一城，濠河环绕老城，狼山俯瞰长江入海口。", spots:"狼山、濠河、南通博物苑"},
+  {name:"连云港", province:"江苏", desc:"孙悟空的老家花果山就在此处，连岛的海滨浴场是夏日好去处。", spots:"花果山、连岛、花果山"},
+
+  // 浙江
+  {name:"杭州", province:"浙江", desc:"上有天堂，下有苏杭。西湖的淡妆浓抹总相宜，灵隐寺的钟声涤荡尘心。一座来了就不想走的城市。", spots:"西湖、灵隐寺、西溪湿地、龙井村、宋城"},
+  {name:"宁波", province:"浙江", desc:"海上丝绸之路的起点，天一阁的书香氤氲数百年。象山的海鲜是东海最鲜的馈赠。", spots:"天一阁、老外滩、东钱湖、象山影视城"},
+  {name:"温州", province:"浙江", desc:"民营经济的摇篮，雁荡山的奇峰怪石以夜景最为惊艳。", spots:"雁荡山、楠溪江、江心屿"},
+  {name:"绍兴", province:"浙江", desc:"鲁迅笔下的故乡，从百草园到三味书屋。黄酒与茴香豆是最地道的绍兴味道。", spots:"鲁迅故里、沈园、东湖、兰亭"},
+  {name:"乌镇", province:"浙江", desc:"江南水乡的集大成者，西栅的夜景温暖了无数旅人。世界互联网大会的永久会址。", spots:"西栅、东栅、木心美术馆"},
+  {name:"舟山", province:"浙江", desc:"普陀山的海天佛国，梵音与海浪交织。嵊泗列岛的碧海金沙是离上海最近的蔚蓝。", spots:"普陀山、朱家尖、嵊泗列岛、东极岛"},
+  {name:"横店", province:"浙江", desc:"中国好莱坞，每天有上百个剧组在此拍戏。穿越千年，一天走遍秦王宫到明清宫苑。", spots:"秦王宫、明清宫苑、梦幻谷、清明上河图"},
+  {name:"丽水", province:"浙江", desc:"最后的江南秘境，云和梯田如大地的指纹，古堰画乡是摄影与写生的天堂。", spots:"云和梯田、古堰画乡、仙都景区"},
+
+  // 安徽
+  {name:"合肥", province:"安徽", desc:"科技之城，中科大的樱花与量子实验室同样闻名。包公园里的清风阁纪念着包青天。", spots:"包公园、三河古镇、安徽省博"},
+  {name:"黄山", province:"安徽", desc:"五岳归来不看山，黄山归来不看岳。奇松怪石云海温泉，徐霞客没有骗人。", spots:"黄山风景区、宏村、西递、屯溪老街"},
+  {name:"宏村", province:"安徽", desc:"画里的乡村，月沼倒映着白墙黛瓦，每一帧都是水墨画。", spots:"月沼、南湖、承志堂"},
+
+  // 福建
+  {name:"福州", province:"福建", desc:"榕树之城，三坊七巷走出了半部中国近代史。鱼丸与肉燕是福州人最温柔的乡愁。", spots:"三坊七巷、鼓山、平潭岛"},
+  {name:"厦门", province:"福建", desc:"海上花园，鼓浪屿的琴声随着海风飘荡。环岛路的骑行、沙坡尾的文艺，是小清新爱好者的圣地。", spots:"鼓浪屿、南普陀寺、环岛路、曾厝垵、厦门大学"},
+  {name:"泉州", province:"福建", desc:"宋元中国的世界海洋商贸中心，开元寺的东西塔守望了千年。半城烟火半城仙。", spots:"开元寺、清源山、崇武古城、蟳埔村"},
+  {name:"武夷山", province:"福建", desc:"丹霞地貌与九曲溪的竹筏漂流，大红袍母树的岩茶香飘数百年。", spots:"九曲溪、天游峰、大红袍景区"},
+  {name:"龙岩", province:"福建", desc:"客家祖地，永定土楼如天外来客，是《大鱼海棠》的现实版。", spots:"永定土楼、古田会议旧址、冠豸山"},
+  {name:"霞浦", province:"福建", desc:"中国最美滩涂，光影在潮汐间变幻无穷，摄影爱好者的终极圣地。", spots:"北岐滩涂、杨家溪、小皓海滩"},
+
+  // 江西
+  {name:"南昌", province:"江西", desc:"英雄城，滕王阁序千古传唱。拌粉与瓦罐汤是南昌人一天的正确打开方式。", spots:"滕王阁、八一起义纪念馆、梅岭"},
+  {name:"九江", province:"江西", desc:"庐山天下悠，三叠泉的瀑布飞流直下。浔阳楼上的江风吹过千年。", spots:"庐山、浔阳楼、鄱阳湖"},
+  {name:"景德镇", province:"江西", desc:"千年瓷都，空气中都飘着艺术的气息。每一件瓷器都承载着匠人的温度。", spots:"古窑民俗博览区、陶溪川、瑶里古镇"},
+  {name:"婺源", province:"江西", desc:"中国最美乡村，春天的油菜花海与秋天的晒秋同样令人心动。", spots:"篁岭、江湾、李坑、石城"},
+  {name:"上饶", province:"江西", desc:"三清山的奇峰与高山杜鹃，婺源的金色花海，都是赣东北的视觉盛宴。", spots:"三清山、龟峰、灵山"},
+  {name:"井冈山", province:"江西", desc:"中国革命的摇篮，五百里井冈翠竹如海，红色与绿色在此完美融合。", spots:"黄洋界、龙潭瀑布群、井冈山革命博物馆"},
+
+  // 山东
+  {name:"济南", province:"山东", desc:"泉城，七十二名泉汩汩流淌。大明湖畔的夏雨荷虽是传说，但趵突泉的喷涌是真实的。", spots:"趵突泉、大明湖、千佛山、芙蓉街"},
+  {name:"青岛", province:"山东", desc:"红瓦绿树，碧海蓝天。啤酒的泡沫与海风一样清新，八大关的建筑如万国博览会。", spots:"栈桥、八大关、崂山、金沙滩、啤酒博物馆"},
+  {name:"烟台", province:"山东", desc:"蓬莱仙境，八仙过海的传说由此开始。张裕葡萄酒庄的酒香飘满北纬37°。", spots:"蓬莱阁、长岛、养马岛、张裕酒文化博物馆"},
+  {name:"威海", province:"山东", desc:"最干净的海滨城市，刘公岛见证了甲午风云。幸福门下的海风吹散一切烦恼。", spots:"刘公岛、成山头、国际海水浴场"},
+  {name:"泰安", province:"山东", desc:"泰山安则天下安。夜爬泰山看日出，是每个中国人一生必做一次的事。", spots:"泰山、岱庙"},
+  {name:"曲阜", province:"山东", desc:"东方圣城，孔子的故乡。三孔（孔庙孔府孔林）让全世界的儒家学者魂牵梦萦。", spots:"孔庙、孔府、孔林、尼山圣境"},
+  {name:"淄博", province:"山东", desc:"齐国故都，2023年因烧烤火遍全网。蒲松龄的聊斋故事在这片土地上流传了数百年。", spots:"周村古商城、蒲松龄故居、齐国故城"},
+
+  // 河南
+  {name:"郑州", province:"河南", desc:"天地之中，商都古城。一碗烩面温暖了整个中原，河南博物院藏着半部中国史。", spots:"河南博物院、少林寺、嵩山、只有河南"},
+  {name:"洛阳", province:"河南", desc:"十三朝古都，龙门石窟的卢舍那大佛静默微笑千年。四月牡丹花开，满城尽带黄金甲。", spots:"龙门石窟、白马寺、洛阳博物馆、老君山"},
+  {name:"开封", province:"河南", desc:"八朝古都，《清明上河图》的实景地。夜市小吃从街头吃到街尾，是河南人的幸福日常。", spots:"清明上河园、龙亭、大相国寺、开封府"},
+  {name:"安阳", province:"河南", desc:"甲骨文的故乡，殷墟的青铜器讲述着商朝的辉煌。红旗渠是人工天河的奇迹。", spots:"殷墟、红旗渠、太行大峡谷、岳飞庙"},
+  {name:"南阳", province:"河南", desc:"诸葛亮的躬耕之地，医圣张仲景的故乡。恐龙蛋化石群是白垩纪的礼物。", spots:"武侯祠、恐龙遗址园、内乡县衙"},
+  {name:"信阳", province:"河南", desc:"毛尖茶的故乡，鸡公山是中国四大避暑胜地之一。南湾湖的鱼头鲜掉眉毛。", spots:"鸡公山、南湾湖、灵山寺"},
+
+  // 湖北
+  {name:"武汉", province:"湖北", desc:"江城，长江与汉江在此交汇。热干面的芝麻酱香唤醒每个清晨，黄鹤楼上望大江东去。", spots:"黄鹤楼、东湖、湖北省博、户部巷、武汉长江大桥"},
+  {name:"宜昌", province:"湖北", desc:"三峡门户，三峡大坝的宏伟与三峡人家的秀美相得益彰。", spots:"三峡大坝、三峡人家、清江画廊"},
+  {name:"恩施", province:"湖北", desc:"中国仙本那，大峡谷的一柱香奇观令人惊叹。土家族的风情与硒都的山水一样醉人。", spots:"恩施大峡谷、腾龙洞、土司城、狮子关"},
+  {name:"十堰", province:"湖北", desc:"武当山的道教文化与太极功夫闻名世界，紫霄宫的金顶在云海中如仙境。", spots:"武当山、丹江口水库"},
+  {name:"荆州", province:"湖北", desc:"三国文化的重镇，关羽大意失荆州的故事家喻户晓。古城墙保存完好。", spots:"荆州古城、荆州博物馆、洪湖"},
+  {name:"神农架", province:"湖北", desc:"神秘的北纬30°，野人的传说让这片原始森林充满想象。高山杜鹃盛开时美如仙境。", spots:"神农顶、大九湖、天燕景区"},
+  {name:"襄阳", province:"湖北", desc:"华夏第一城池，郭靖黄蓉守襄阳的故事让金庸迷热血沸腾。牛肉面是襄阳人最硬的早餐。", spots:"古隆中、襄阳古城、唐城"},
+
+  // 湖南
+  {name:"长沙", province:"湖南", desc:"娱乐之都，茶颜悦色的幽兰拿铁与文和友的龙虾是长沙双绝。岳麓书院千年弦歌不绝。", spots:"岳麓山、橘子洲头、湖南博物院、太平老街"},
+  {name:"张家界", province:"湖南", desc:"阿凡达星球的原型，石英砂岩峰林举世无双。天门山的玻璃栈道挑战你的胆量。", spots:"张家界国家森林公园、天门山、大峡谷玻璃桥"},
+  {name:"凤凰", province:"湖南", desc:"沈从文笔下的边城，沱江穿城而过，吊脚楼在晨雾中如诗如画。", spots:"沱江泛舟、沈从文故居、虹桥"},
+  {name:"岳阳", province:"湖南", desc:"洞庭天下水，岳阳天下楼。范仲淹的千古名篇让这座楼永远活在国人心中。", spots:"岳阳楼、君山岛、洞庭湖"},
+  {name:"衡阳", province:"湖南", desc:"南岳衡山，五岳独秀。春天云海翻涌，冬天雾凇晶莹。", spots:"衡山、石鼓书院"},
+  {name:"郴州", province:"湖南", desc:"东江湖的雾漫小东江，是摄影师镜头下的仙境。高椅岭的丹霞地貌震撼人心。", spots:"东江湖、高椅岭、莽山"},
+
+  // 广东
+  {name:"广州", province:"广东", desc:"花城，早茶从虾饺到凤爪，吃的是生活态度。小蛮腰照亮珠江，陈家祠的灰塑精美绝伦。", spots:"广州塔、长隆、沙面、陈家祠、白云山、北京路"},
+  {name:"深圳", province:"广东", desc:"奇迹之城，从小渔村到世界级都市只用了40年。大小梅沙的海滩与华侨城的主题乐园各领风骚。", spots:"世界之窗、欢乐谷、大小梅沙、深圳湾公园"},
+  {name:"珠海", province:"广东", desc:"百岛之市，情侣路从日出走到日落。长隆海洋王国的鲸鲨让人惊叹生命的壮美。", spots:"长隆海洋王国、情侣路、外伶仃岛、御温泉"},
+  {name:"佛山", province:"广东", desc:"武术之乡，黄飞鸿与叶问的传奇在此流传。顺德更是世界美食之都。", spots:"祖庙、岭南天地、西樵山、清晖园"},
+  {name:"潮州", province:"广东", desc:"潮汕文化的发源地，工夫茶里泡着千年风雅。牛肉火锅让全国吃货为之疯狂。", spots:"广济桥、牌坊街、开元寺"},
+  {name:"汕头", province:"广东", desc:"百载商埠，南澳岛的碧海蓝天下，北回归线穿过。潮汕美食的灵魂在此安放。", spots:"南澳岛、老城区、礐石风景区"},
+  {name:"韶关", province:"广东", desc:"丹霞山是世界丹霞地貌的命名地，阳元石与阴元石是大自然的鬼斧神工。", spots:"丹霞山、南华寺、梅关古道"},
+  {name:"湛江", province:"广东", desc:"中国大陆最南端，生蚝自由的城市。《隐秘的角落》让这座老城焕发新生。", spots:"湖光岩、东海岛、硇洲岛"},
+
+  // 广西
+  {name:"南宁", province:"广西", desc:"绿城，满城皆绿四季常青。老友粉的酸辣是南宁人最熟悉的家乡味。", spots:"青秀山、南湖公园、广西民族博物馆"},
+  {name:"桂林", province:"广西", desc:"山水甲天下，漓江的百里画廊是中国人心中最美的山水长卷。阳朔西街的啤酒鱼配山水如画。", spots:"漓江、阳朔、龙脊梯田、象鼻山、银子岩"},
+  {name:"北海", province:"广西", desc:"涠洲岛的火山地貌与碧海蓝天，银滩的沙子细如面粉。冬天来这里避寒最惬意不过。", spots:"涠洲岛、银滩、北海老街"},
+  {name:"柳州", province:"广西", desc:"螺蛳粉的发源地，一碗正宗柳州螺蛳粉让全世界上头。百里柳江夜景不输一线城市。", spots:"柳江夜景、龙潭公园、程阳八寨"},
+  {name:"崇左", province:"广西", desc:"德天跨国瀑布横跨中越两国，亚洲第一。明仕田园的喀斯特山水不输桂林。", spots:"德天瀑布、明仕田园、友谊关"},
+
+  // 海南
+  {name:"海口", province:"海南", desc:"椰城，骑楼老街的南洋风情与老爸茶文化让人慢下来。火山口的植被茂密如热带雨林。", spots:"骑楼老街、火山口公园、假日海滩"},
+  {name:"三亚", province:"海南", desc:"东方夏威夷，阳光沙滩海浪是这里永不过时的主题。免税店是购物的天堂。", spots:"天涯海角、亚龙湾、蜈支洲岛、南山寺"},
+  {name:"万宁", province:"海南", desc:"冲浪天堂，日月湾的浪花让全世界的浪人慕名而来。更安静的三亚替代品。", spots:"日月湾、石梅湾、兴隆热带植物园"},
+
+  // 川渝（四川 + 重庆已写）
+  {name:"成都", province:"四川", desc:"来了就不想走的城市。熊猫基地的滚滚们萌化人心，宽窄巷子的盖碗茶泡着慢生活，火锅的热辣是成都人的性格底色。", spots:"大熊猫基地、宽窄巷子、都江堰、武侯祠、锦里"},
+  {name:"乐山", province:"四川", desc:"乐山大佛山是一座佛，佛是一座山。峨眉山的金顶云海与猴群同样是此行的理由。", spots:"乐山大佛、峨眉山、嘉阳小火车"},
+  {name:"九寨沟", province:"四川", desc:"人间仙境，五花海的色彩不属于这个世界。秋天的九寨是上帝打翻的调色盘。", spots:"五花海、诺日朗瀑布、长海、树正群海"},
+  {name:"稻城", province:"四川", desc:"蓝色星球上的最后一片净土，亚丁的三座神山守护着这片秘境。从你的全世界路过。", spots:"稻城亚丁、牛奶海、五色海、冲古寺"},
+  {name:"阿坝", province:"四川", desc:"四姑娘山的雪峰倒映在双桥沟的海子里，羌寨碉楼静静守望千年。", spots:"四姑娘山、毕棚沟、桃坪羌寨"},
+  {name:"西昌", province:"四川", desc:"卫星发射中心所在地，邛海边的阳光与春风让人忘却时间。螺髻山的温泉瀑布别有洞天。", spots:"邛海、螺髻山、卫星发射中心"},
+  {name:"绵阳", province:"四川", desc:"中国科技城，李白故里。北川地震遗址让人深思生命的意义。", spots:"越王楼、北川地震遗址、九皇山"},
+  {name:"宜宾", province:"四川", desc:"万里长江第一城，蜀南竹海的翠绿如海洋般浩瀚。五粮液的酒香弥漫全城。", spots:"蜀南竹海、兴文石海、李庄古镇"},
+
+  // 贵州
+  {name:"贵阳", province:"贵州", desc:"林城，黔灵山的猴子比人还自在。酸汤鱼的酸辣鲜香是贵州味道的灵魂。", spots:"黔灵山、青岩古镇、花溪湿地"},
+  {name:"黄果树", province:"贵州", desc:"亚洲最大瀑布群，水帘洞后穿行是独一无二的体验。西游记片尾曲在此取景。", spots:"黄果树瀑布、陡坡塘、天星桥"},
+  {name:"荔波", province:"贵州", desc:"地球腰带上的绿宝石，小七孔的碧水青山是现实版的绿野仙踪。", spots:"小七孔、大七孔、茂兰自然保护区"},
+  {name:"西江千户苗寨", province:"贵州", desc:"全球最大苗寨，万家灯火点亮山谷的夜晚，芦笙与银饰是苗家人最诚挚的欢迎。", spots:"千户苗寨、观景台、苗族歌舞"},
+  {name:"遵义", province:"贵州", desc:"红色之城，遵义会议改变了中国的命运。赤水丹霞的红与瀑布的白交相辉映。", spots:"遵义会议会址、赤水丹霞、茅台镇"},
+  {name:"梵净山", province:"贵州", desc:"天空之城，红云金顶的寺庙悬于万仞之上。云海与佛光是这片净土的日常。", spots:"红云金顶、蘑菇石、万卷经书"},
+  {name:"镇远", province:"贵州", desc:"舞阳河以S形穿城而过，八卦古城的风水格局让人叹为观止。", spots:"镇远古镇、舞阳河、青龙洞"},
+
+  // 云南
+  {name:"昆明", province:"云南", desc:"春城无处不飞花，滇池的海鸥每年如约而至。过桥米线的滚烫鲜香是昆明人的乡愁。", spots:"滇池、石林、西山、云南民族村"},
+  {name:"大理", province:"云南", desc:"苍山洱海，风花雪月。在古城租一辆电动车环洱海，是年轻人最浪漫的旅行方式。", spots:"洱海、大理古城、苍山、喜洲古镇、双廊"},
+  {name:"丽江", province:"云南", desc:"艳遇之都，四方街的纳西古乐悠扬千年。玉龙雪山的十三峰如银色巨龙横卧天际。", spots:"丽江古城、玉龙雪山、束河古镇、泸沽湖"},
+  {name:"香格里拉", province:"云南", desc:"消失的地平线，松赞林寺的金顶在高原阳光下闪耀。普达措的秋色是天堂的样子。", spots:"松赞林寺、普达措、独克宗古城、梅里雪山"},
+  {name:"西双版纳", province:"云南", desc:"热带雨林里的傣家风情，野象谷的大象与孔雀是这片土地的主人。告庄夜市星光璀璨。", spots:"野象谷、中科院植物园、告庄西双景、傣族园"},
+  {name:"腾冲", province:"云南", desc:"极边第一城，热海大滚锅煮鸡蛋是经典项目。银杏村的秋天如金色童话。", spots:"热海、银杏村、和顺古镇、火山公园"},
+  {name:"元阳", province:"云南", desc:"哈尼梯田在晨曦中如一面面天空之镜，是人类农耕文明最壮丽的雕塑。", spots:"多依树梯田、老虎嘴、坝达"},
+  {name:"建水", province:"云南", desc:"滇南邹鲁，建水古城的小火车哐当哐当地驶过田野。汽锅鸡的鲜美让人忘不掉。", spots:"建水古城、朱家花园、双龙桥"},
+
+  // 西藏
+  {name:"拉萨", province:"西藏", desc:"日光城，布达拉宫的红白墙是藏地最神圣的图腾。大昭寺前磕长头的信徒让人动容。", spots:"布达拉宫、大昭寺、八廓街、纳木错"},
+  {name:"林芝", province:"西藏", desc:"西藏的江南，三月的桃花沟是整个高原最温柔的角落。南迦巴瓦峰的真容要靠运气。", spots:"桃花沟、南迦巴瓦峰、巴松措、雅鲁藏布大峡谷"},
+  {name:"日喀则", province:"西藏", desc:"珠穆朗玛峰的故乡，扎什伦布寺的晒佛节万头攒动。", spots:"珠峰大本营、扎什伦布寺、羊卓雍措"},
+
+  // 陕西
+  {name:"西安", province:"陕西", desc:"十三朝古都，兵马俑的军阵让世界震惊。回民街从肉夹馍到biangbiang面，是碳水的终极天堂。", spots:"兵马俑、大雁塔、城墙、回民街、陕西历史博物馆"},
+  {name:"华山", province:"陕西", desc:"奇险天下第一山，长空栈道挑战心跳。论剑峰上的日出是勇敢者的奖赏。", spots:"长空栈道、西峰、东峰日出、鹞子翻身"},
+  {name:"延安", province:"陕西", desc:"革命圣地，宝塔山是红色中国的精神坐标。壶口瀑布的咆哮是黄河的怒吼。", spots:"宝塔山、枣园革命旧址、壶口瀑布"},
+  {name:"汉中", province:"陕西", desc:"汉家发祥地，石门栈道记录了古蜀道的艰险。油菜花开的季节遍地金黄。", spots:"石门栈道、武侯墓、青木川古镇"},
+
+  // 甘肃
+  {name:"兰州", province:"甘肃", desc:"黄河穿城而过，一座桥（中山桥）一碗面（牛肉面）一本书（读者）定义了兰州。", spots:"中山桥、甘肃省博、白塔山、五泉山"},
+  {name:"敦煌", province:"甘肃", desc:"莫高窟的壁画是人类的艺术宝藏，鸣沙山月牙泉的沙漠奇观千年不竭。丝绸之路的明珠。", spots:"莫高窟、鸣沙山月牙泉、玉门关、雅丹魔鬼城"},
+  {name:"张掖", province:"甘肃", desc:"七彩丹霞如大地的调色盘，在夕阳下最为震撼。马蹄寺的石窟群嵌在绝壁之上。", spots:"七彩丹霞、马蹄寺、大佛寺"},
+  {name:"天水", province:"甘肃", desc:"麦积山石窟被誉为东方雕塑馆，伏羲庙是华夏文明的重要源头。", spots:"麦积山石窟、伏羲庙、仙人崖"},
+  {name:"嘉峪关", province:"甘肃", desc:"天下第一雄关，长城西端的起点。站在城楼上遥想金戈铁马的岁月。", spots:"嘉峪关关城、悬壁长城、长城第一墩"},
+  {name:"甘南", province:"甘肃", desc:"九色甘南，拉卜楞寺的转经长廊是世界最长的。扎尕那的石城如世外桃源。", spots:"拉卜楞寺、扎尕那、郎木寺、桑科草原"},
+
+  // 青海
+  {name:"西宁", province:"青海", desc:"夏都，塔尔寺的酥油花与堆绣是藏传佛教的艺术瑰宝。手抓羊肉的豪迈是高原的待客之道。", spots:"塔尔寺、东关清真大寺、青海省博"},
+  {name:"青海湖", province:"青海", desc:"中国最美的湖泊，七月的油菜花海与碧蓝湖水交相辉映。环湖骑行是终极的浪漫。", spots:"青海湖、茶卡盐湖、鸟岛、二郎剑"},
+  {name:"茶卡盐湖", province:"青海", desc:"天空之镜，站在盐湖中仿佛行走在云端。红色裙子是这里最经典的拍照装备。", spots:"茶卡盐湖、天空壹号"},
+
+  // 宁夏
+  {name:"银川", province:"宁夏", desc:"塞上江南，西夏王陵的黄土金字塔群是神秘的东方金字塔。手抓羊肉让人回味无穷。", spots:"西夏王陵、镇北堡影视城、沙湖、贺兰山岩画"},
+  {name:"中卫", province:"宁夏", desc:"沙坡头的黄河与沙漠在此握手，羊皮筏子是古老的水上交通工具。沙漠星星酒店是最浪漫的住宿。", spots:"沙坡头、腾格里沙漠、66号公路"},
+
+  // 新疆
+  {name:"乌鲁木齐", province:"新疆", desc:"亚心之都，国际大巴扎是新疆的浓缩版。天山的雪峰始终守望在这座城市的天际线。", spots:"天山天池、国际大巴扎、红山公园"},
+  {name:"喀纳斯", province:"新疆", desc:"神的后花园，湖水随季节变幻色彩。秋天的白桦林金黄一片，图瓦人的木屋炊烟袅袅。", spots:"喀纳斯湖、禾木村、白哈巴、观鱼台"},
+  {name:"伊犁", province:"新疆", desc:"塞外江南，那拉提草原的空中草原如梦似幻。薰衣草花田不用去普罗旺斯。", spots:"那拉提草原、赛里木湖、果子沟大桥、喀拉峻"},
+  {name:"吐鲁番", province:"新疆", desc:"火洲，火焰山的温度计是中国最热的地方。葡萄沟的甜蜜是维吾尔人的热情。", spots:"火焰山、葡萄沟、坎儿井、交河故城"},
+  {name:"喀什", province:"新疆", desc:"不到喀什不算到新疆，老城区的巷子里藏着最纯正的维吾尔风情。帕米尔高原的慕士塔格峰如冰山之父。", spots:"喀什古城、帕米尔高原、香妃墓、艾提尕尔清真寺"},
+  {name:"阿勒泰", province:"新疆", desc:"人类滑雪起源地，粉雪让全世界的雪友疯狂。可可托海的秋色同样令人屏息。", spots:"将军山滑雪场、可可托海、五彩滩"},
+
+  // 香港澳门台湾
+  {name:"香港", province:"特别行政区", desc:"东方之珠，维港的灯光秀是全球最美的城市天际线之一。从茶餐厅到米其林，全球美食在此汇聚。", spots:"维多利亚港、太平山顶、迪士尼、海洋公园、庙街"},
+  {name:"澳门", province:"特别行政区", desc:"东方拉斯维加斯，但远不止赌场。大三巴牌坊下的葡式蛋挞，路环的彩色房子，是小清新的天堂。", spots:"大三巴、威尼斯人、澳门塔、路环、官也街"},
+  {name:"台北", province:"台湾", desc:"故宫博物院的翠玉白菜与肉形石让人叹为观止。夜市从士林到宁夏，是台湾美食的终极体验。", spots:"故宫博物院、101大楼、九份老街、北投温泉"},
+  {name:"花莲", province:"台湾", desc:"太鲁阁的峡谷是天地之力最震撼的作品。七星潭的鹅卵石海滩在太平洋边排列成诗。", spots:"太鲁阁、七星潭、清水断崖"},
+  {name:"垦丁", province:"台湾", desc:"国境之南，恒春半岛的海风吹拂着《海角七号》的浪漫。白沙湾的日落美到窒息。", spots:"垦丁国家公园、鹅銮鼻、白沙湾"},
+  {name:"台中", province:"台湾", desc:"彩虹眷村的色彩是老兵最温柔的抵抗。高美湿地的风车在夕阳下旋转如诗。", spots:"彩虹眷村、高美湿地、逢甲夜市"},
+  {name:"高雄", province:"台湾", desc:"打狗英国领事馆俯瞰西子湾，驳二艺术特区的文创让人目不暇接。", spots:"驳二艺术特区、西子湾、六合夜市"},
+
+  // 小城市/特色目的地补充
+  {name:"延吉", province:"吉林", desc:"东北的小韩国，双语路牌与朝鲜族美食让人恍惚穿越国度。冷面与烤肉是延吉的灵魂。", spots:"延边大学网红墙、帽儿山、延吉美食街"},
+  {name:"满洲里", province:"内蒙古", desc:"中俄蒙三国交界的童话小城，套娃广场是全世界最大的套娃主题乐园。", spots:"套娃广场、国门、呼伦湖"},
+  {name:"抚远", province:"黑龙江", desc:"华夏东极，中国最早见到太阳的地方。黑瞎子岛的湿地生态让人心旷神怡。", spots:"黑瞎子岛、东极广场"},
+  {name:"伊春", province:"黑龙江", desc:"中国林都，小兴安岭的原始森林在秋天燃烧成五彩。空气中负氧离子爆表。", spots:"五营国家森林公园、汤旺河石林"},
+  {name:"阿尔山", province:"内蒙古", desc:"中国最小最美火车站所在地，秋天的白桦林环绕着温泉小镇。", spots:"阿尔山国家森林公园、不冻河、驼峰岭天池"},
+  {name:"普者黑", province:"云南", desc:"《三生三世十里桃花》取景地，喀斯特山水间荷花盛开时美如仙境。", spots:"普者黑湖、青龙山、天鹅湖"},
+
+  // 补充更多城市（确保覆盖全面）
+  {name:"湖州", province:"浙江", desc:"南浔古镇的富商大宅见证了湖丝贸易的辉煌。莫干山的民宿是中国民宿行业的标杆。", spots:"南浔古镇、莫干山、太湖旅游度假区"},
+  {name:"衢州", province:"浙江", desc:"南孔圣地，孔氏南宗家庙在此。江郎山的三爿石是丹霞之巅。", spots:"江郎山、廿八都、根宫佛国"},
+  {name:"马鞍山", province:"安徽", desc:"诗城，李白终老之地。采石矶的江景让诗仙流连忘返。", spots:"采石矶、褒禅山"},
+  {name:"芜湖", province:"安徽", desc:"长江巨埠，方特主题乐园群让这座老城焕发青春。", spots:"方特、鸠兹古镇"},
+  {name:"蚌埠", province:"安徽", desc:"淮河之滨的火车拉来的城市，龙子湖的夜色温柔。", spots:"龙子湖、张公山"},
+  {name:"滁州", province:"安徽", desc:"琅琊山醉翁亭，欧阳修在此写下千古名篇。", spots:"琅琊山、醉翁亭"},
+  {name:"安庆", province:"安徽", desc:"黄梅戏的故乡，天柱山一柱擎天。", spots:"天柱山、迎江寺"},
+  {name:"宿迁", province:"江苏", desc:"西楚霸王项羽的故乡，骆马湖的落日与湖鲜是宿迁人的骄傲。", spots:"项王故里、骆马湖"},
+  {name:"盐城", province:"江苏", desc:"东方湿地之都，丹顶鹤与麋鹿在此自由栖息。", spots:"中华麋鹿园、丹顶鹤保护区"},
+  {name:"镇江", province:"江苏", desc:"天下第一江山，金山寺因白蛇传而闻名。锅盖面是镇江人的心头好。", spots:"金山寺、北固山、西津渡"},
+  {name:"泰州", province:"江苏", desc:"梅兰芳的故乡，溱潼会船节是水上庙会的活化石。蟹黄汤包一口爆汁。", spots:"溱潼古镇、凤城河"},
+  {name:"淮安", province:"江苏", desc:"运河之都，周恩来总理的故乡。淮扬菜的精髓在此体现得淋漓尽致。", spots:"周恩来纪念馆、河下古镇"},
+  {name:"日照", province:"山东", desc:"日出初光先照，万平口的海滩是山东最长的优质沙滩。", spots:"万平口、灯塔风景区"},
+  {name:"潍坊", province:"山东", desc:"世界风筝之都，每年的风筝节万鸢飞天。青州古城媲美平遥。", spots:"青州古城、杨家埠"},
+  {name:"临沂", province:"山东", desc:"书圣王羲之故里，沂蒙山的小调唱遍全国。", spots:"沂蒙山、王羲之故居"},
+  {name:"聊城", province:"山东", desc:"江北水城，东昌湖环绕古城。运河文化在此沉淀千年。", spots:"东昌湖、光岳楼"},
+  {name:"长治", province:"山西", desc:"太行山深处的小城，太行大峡谷的壮美让人叹为观止。", spots:"太行大峡谷、八路军纪念馆"},
+  {name:"晋城", province:"山西", desc:"皇城相府的官宅建筑群气派非凡，王莽岭的云海绝不输黄山。", spots:"皇城相府、王莽岭"},
+  {name:"介休", province:"山西", desc:"绵山清明节起源地，张壁古堡的地下暗道如迷宫。", spots:"绵山、张壁古堡"},
+  {name:"驻马店", province:"河南", desc:"嵖岈山的奇石景观是《西游记》的外景地。", spots:"嵖岈山"},
+  {name:"许昌", province:"河南", desc:"三国曹魏故都，春秋楼与灞陵桥讲述了关羽的故事。假发之都。", spots:"春秋楼、灞陵桥"},
+  {name:"商丘", province:"河南", desc:"燧人氏钻木取火之地，古城格局保存完好。", spots:"商丘古城、芒砀山"},
+  {name:"周口", province:"河南", desc:"老子故里，太昊伏羲陵是华夏子孙的寻根圣地。", spots:"太昊伏羲陵、老子故里"},
+  {name:"黄石", province:"湖北", desc:"矿冶之城，黄石国家矿山公园的矿坑如大地伤疤，震撼人心。", spots:"矿山公园、仙岛湖"},
+  {name:"黄冈", province:"湖北", desc:"黄冈中学闻名全国，东坡赤壁是苏轼留下最多诗文的地方。", spots:"东坡赤壁、天堂寨"},
+  {name:"咸宁", province:"湖北", desc:"桂花之乡，九宫山的云海与滑雪让四季皆有风景。", spots:"九宫山、隐水洞"},
+  {name:"娄底", province:"湖南", desc:"紫鹊界梯田是千年农耕文明的活化石。", spots:"紫鹊界梯田、梅山龙宫"},
+  {name:"永州", province:"湖南", desc:"潇湘之源，柳宗元的永州八记让这片山水活在文学史中。", spots:"零陵古城、九嶷山"},
+  {name:"株洲", province:"湖南", desc:"火车拉来的城市，炎帝陵是华夏始祖的安息之地。", spots:"炎帝陵、神农谷"},
+  {name:"湘潭", province:"湖南", desc:"伟人故里，韶山冲走出了一代伟人毛泽东。", spots:"韶山、彭德怀故居"},
+  {name:"赣州", province:"江西", desc:"宋代古城墙保存最完好的城市之一，客家围屋遍布乡野。", spots:"通天岩、宋代古城墙、客家围屋"},
+  {name:"抚州", province:"江西", desc:"才子之乡，王安石与汤显祖的故乡。大觉山的漂流惊险刺激。", spots:"大觉山、汤显祖纪念馆"},
+  {name:"东莞", province:"广东", desc:"世界工厂，松山湖的华为欧洲小镇如童话世界。", spots:"松山湖、可园"},
+  {name:"惠州", province:"广东", desc:"半城山色半城湖，罗浮山是道教第七洞天。巽寮湾的海鲜性价比超高。", spots:"罗浮山、巽寮湾、惠州西湖"},
+  {name:"中山", province:"广东", desc:"孙中山故里，岐江边的摩天轮缓缓旋转。美食密度极高的小城。", spots:"孙中山故居、岐江公园"},
+  {name:"江门", province:"广东", desc:"侨乡碉楼是世界文化遗产，开平的自力村如欧洲古堡穿越东方。", spots:"开平碉楼、小鸟天堂"},
+  {name:"肇庆", province:"广东", desc:"岭南山水代表，七星岩如北斗七星落人间。鼎湖山是北回归线上的绿洲。", spots:"七星岩、鼎湖山"},
+  {name:"清远", province:"广东", desc:"广州后花园，古龙峡的玻璃大峡谷是勇敢者的挑战。漂流之王。", spots:"古龙峡、黄腾峡漂流"},
+  {name:"茂名", province:"广东", desc:"南方油城，浪漫海岸的沙滩与海鲜是粤西人的周末。", spots:"浪漫海岸、放鸡岛"},
+  {name:"梧州", province:"广西", desc:"百年商埠，骑楼城的规模不输广州。龟苓膏与豆浆是梧州双绝。", spots:"骑楼城、龙母庙"},
+  {name:"防城港", province:"广西", desc:"边境海滨城，京族三岛的金滩是越南风情与中国海洋的交融。", spots:"金滩、东兴口岸"},
+  {name:"玉林", province:"广西", desc:"云天宫的建筑让人震撼，大容山的云海日出是广西最美的之一。", spots:"云天文化城、大容山"},
+  {name:"三沙", province:"海南", desc:"中国最南端的地级市，永兴岛的碧海与珊瑚是此生必看。航班稀少但可到达。", spots:"永兴岛、全富岛"},
+  {name:"广元", province:"四川", desc:"剑门天下险，一夫当关万夫莫开。女皇武则天故里。", spots:"剑门关、千佛崖"},
+  {name:"南充", province:"四川", desc:"三国文化之源，阆中古城与丽江平遥齐名。", spots:"阆中古城、朱德故里"},
+  {name:"自贡", province:"四川", desc:"千年盐都，恐龙化石的宝库。自贡灯会是全世界最震撼的灯会。", spots:"恐龙博物馆、自贡灯会"},
+  {name:"泸州", province:"四川", desc:"酒城，泸州老窖的窖池已连续使用了四百多年。", spots:"泸州老窖旅游区、尧坝古镇"},
+  {name:"攀枝花", province:"四川", desc:"阳光花城，冬天的气温最宜人。二滩水电站的湖光山色壮美。", spots:"二滩国家森林公园、格萨拉"},
+  {name:"安顺", province:"贵州", desc:"黄果树瀑布的故乡，龙宫的水溶洞是地下暗河的奇观。", spots:"黄果树、龙宫"},
+  {name:"凯里", province:"贵州", desc:"黔东南苗族侗族自治州首府，苗侗风情浓郁。", spots:"西江千户苗寨、镇远古镇"},
+  {name:"兴义", province:"贵州", desc:"万峰林如千军万马列阵，马岭河峡谷是地球最美的伤疤。", spots:"万峰林、马岭河峡谷"},
+  {name:"铜仁", province:"贵州", desc:"梵净山下的黔东门户，锦江穿城而过。", spots:"梵净山"},
+  {name:"玉溪", province:"云南", desc:"红塔山与抚仙湖定义了这座城市的两个维度。抚仙湖的湖水清澈见底。", spots:"抚仙湖、红塔山"},
+  {name:"普洱", province:"云南", desc:"普洱茶的原产地，景迈山的千年古茶园是世界文化遗产。", spots:"景迈山、普洱国家公园"},
+  {name:"德宏", province:"云南", desc:"孔雀之乡，芒市的傣族风情与热带水果让人流连忘返。", spots:"芒市大金塔、瑞丽"},
+  {name:"宝鸡", province:"陕西", desc:"炎帝故里，青铜器之乡。法门寺的佛指舍利是佛教圣物。", spots:"法门寺、太白山"},
+  {name:"咸阳", province:"陕西", desc:"秦朝都城，茂陵与乾陵的规模令后世帝王陵寝相形见绌。", spots:"乾陵、茂陵、袁家村"},
+  {name:"渭南", province:"陕西", desc:"华山脚下的小城，司马迁的故乡。", spots:"华山、司马迁祠"},
+  {name:"陇南", province:"甘肃", desc:"陇上江南，万象洞的钟乳石与官鹅沟的秋色媲美九寨。", spots:"官鹅沟、万象洞"},
+  {name:"平凉", province:"甘肃", desc:"崆峒山是道教名山，传说中黄帝问道之处。", spots:"崆峒山、大云寺"},
+  {name:"酒泉", province:"甘肃", desc:"卫星发射基地，金塔胡杨林的秋色不输额济纳。", spots:"金塔胡杨林、酒泉卫星发射中心"},
+  {name:"武威", province:"甘肃", desc:"马踏飞燕的出土地，雷台汉墓的铜奔马是中国旅游标志。", spots:"雷台汉墓、文庙"},
+  {name:"海东", province:"青海", desc:"青海湖的门户，互助土族故土园展示了独特的民族文化。", spots:"互助土族故土园、瞿昙寺"},
+  {name:"格尔木", province:"青海", desc:"青藏公路的起点，昆仑山口遥望玉珠峰。察尔汗盐湖比茶卡更大更震撼。", spots:"察尔汗盐湖、昆仑山口"},
+  {name:"石嘴山", province:"宁夏", desc:"沙湖的芦苇荡中藏着百鸟天堂，一半湖水一半沙漠的奇观。", spots:"沙湖"},
+  {name:"吴忠", province:"宁夏", desc:"回族之乡，手抓羊肉与羊杂碎是全宁夏公认最好吃的。", spots:"青铜峡黄河大峡谷"},
+  {name:"克拉玛依", province:"新疆", desc:"石油之城，魔鬼城的雅丹地貌在风声呼啸中如群魔乱舞。", spots:"魔鬼城、黑油山"},
+  {name:"库尔勒", province:"新疆", desc:"梨城，博斯腾湖的芦苇与巴音布鲁克的九曲十八弯是摄影圣地。", spots:"博斯腾湖、巴音布鲁克"},
+  {name:"和田", province:"新疆", desc:"玉石之都，昆仑山下的千年佛国。夜市上的烤包子是南疆最地道的味道。", spots:"和田夜市、核桃王公园"},
+  {name:"台湾·日月潭", province:"台湾", desc:"台湾最大的天然湖泊，碧水环绕拉鲁岛，环湖骑行是最佳游览方式。", spots:"日月潭、九族文化村"},
+
+  // 东北补充
+  {name:"大庆", province:"黑龙江", desc:"石油之城，铁人精神在此诞生。龙凤湿地的候鸟铺天盖地。", spots:"大庆石油博物馆、龙凤湿地"},
+  {name:"佳木斯", province:"黑龙江", desc:"东方第一城，同江三江口松花江汇入黑龙江，黑黄分明。", spots:"三江口、黑瞎子岛"},
+  {name:"通化", province:"吉林", desc:"葡萄酒城，高句丽遗址的世界文化遗产静卧鸭绿江畔。", spots:"高句丽遗址、三角龙湾"},
+  {name:"延边", province:"吉林", desc:"朝鲜族自治州，双语世界里的美食天堂。", spots:"长白山、图们江"},
+  {name:"本溪", province:"辽宁", desc:"枫叶之都，本溪水洞是亚洲最长的地下充水溶洞。关门山的秋天红遍全网。", spots:"本溪水洞、关门山"},
+  {name:"锦州", province:"辽宁", desc:"烧烤界的耶路撒冷，笔架山的天桥随潮汐隐现。", spots:"笔架山、辽沈战役纪念馆"},
+  {name:"葫芦岛", province:"辽宁", desc:"关外第一市，兴城古城是保存最完好的明代古城之一。", spots:"兴城古城、九门口长城"},
+  {name:"营口", province:"辽宁", desc:"辽河入海口，鲅鱼圈的海鲜大餐是辽宁人的夏日仪式。", spots:"鲅鱼圈、望儿山"},
+  {name:"盘锦", province:"辽宁", desc:"红海滩的碱蓬草在秋天染红整片海岸线，是大自然最艳丽的调色。", spots:"红海滩、芦苇荡"},
+  {name:"辽阳", province:"辽宁", desc:"东北最古老的城市，白塔公园的辽代白塔已守望千年。", spots:"白塔、东京城遗址"},
+  {name:"鞍山", province:"辽宁", desc:"钢都，千山的奇峰与寺庙群是东北第一名山。", spots:"千山、玉佛苑"},
+  {name:"抚顺", province:"辽宁", desc:"雷锋的第二故乡，赫图阿拉城是清王朝的起点。", spots:"赫图阿拉城、皇家海洋乐园"},
+
+  // 河北补充
+  {name:"廊坊", province:"河北", desc:"京津走廊上的明珠，天下第一城复刻了老北京的城门城墙。", spots:"天下第一城"},
+  {name:"沧州", province:"河北", desc:"武术之乡，吴桥杂技世界闻名。铁狮子是河北的象征。", spots:"吴桥杂技大世界"},
+  {name:"衡水", province:"河北", desc:"衡水湖是华北平原最大的淡水湖，候鸟迁徙的重要驿站。", spots:"衡水湖"},
+  {name:"邢台", province:"河北", desc:"太行山最绿的地方，前南峪的生态奇迹令人敬佩。", spots:"前南峪、峡谷群"},
+
+  // 山西补充
+  {name:"吕梁", province:"山西", desc:"杏花村的汾酒香飘千年，北武当山的险峻不输华山。", spots:"北武当山、杏花村"},
+  {name:"忻州", province:"山西", desc:"五台山所在地，雁门关的金戈铁马声仿佛犹在耳边。", spots:"五台山、雁门关"},
+  {name:"朔州", province:"山西", desc:"应县木塔是世界最高的木结构建筑，千年不倒。", spots:"应县木塔"},
+  {name:"阳泉", province:"山西", desc:"中共第一城，娘子关的瀑布是太行山最柔美的一面。", spots:"娘子关"},
+
+  // 内蒙古补充
+  {name:"锡林郭勒", province:"内蒙古", desc:"天堂草原，元上都遗址是世界文化遗产。马奶酒的醇香是草原的待客之道。", spots:"元上都遗址、锡林郭勒草原"},
+  {name:"通辽", province:"内蒙古", desc:"科尔沁草原腹地，孝庄皇后的故乡。", spots:"科尔沁草原、大青沟"},
+  {name:"乌兰察布", province:"内蒙古", desc:"中国草原避暑之都，辉腾锡勒的草原与风车构成独特风景。", spots:"辉腾锡勒草原、乌兰哈达火山"},
+  {name:"巴彦淖尔", province:"内蒙古", desc:"河套平原的粮仓，纳林湖的候鸟翩跹起舞。", spots:"纳林湖"},
+  {name:"乌海", province:"内蒙古", desc:"黄河明珠，金沙湾的沙漠紧邻城市，越野爱好者的乐园。", spots:"金沙湾"},
+  {name:"兴安盟", province:"内蒙古", desc:"阿尔山所在地，最美小火车站的秋天如童话。", spots:"阿尔山"},
+
+  // 新疆补充
+  {name:"昌吉", province:"新疆", desc:"天山天池的门户城市，回民小吃街是全疆最有烟火气的地方。", spots:"天山天池"},
+  {name:"哈密", province:"新疆", desc:"新疆的东大门，哈密瓜的甜蜜是全中国的夏日记忆。", spots:"哈密王景区、巴里坤草原"},
+  {name:"阿克苏", province:"新疆", desc:"冰糖心苹果的原产地，温宿大峡谷的红色岩壁高耸入云。", spots:"温宿大峡谷、克孜尔千佛洞"},
+  {name:"石河子", province:"新疆", desc:"军垦第一城，周恩来总理纪念碑见证了一段激情燃烧的岁月。", spots:"军垦博物馆"},
+
+  // ============ 秘境/交通不便但顶级景点 ============
+  // 川西秘境
+  {name:"色达", province:"四川", desc:"五明佛学院的万千红房子铺满山谷，是地球上最震撼的红色信仰之城。交通需从成都乘大巴约12小时，但此生必去。", spots:"五明佛学院、天葬台、坛城"},
+  {name:"理塘", province:"四川", desc:"世界高城，仓央嘉措的灵魂归宿。格聂神山的雪峰与毛垭草原的花海是川西最纯净的模样。", spots:"格聂神山、毛垭大草原、长青春科尔寺"},
+  {name:"康定", province:"四川", desc:"情歌之城，跑马溜溜的山上。木格措的高山湖泊与贡嘎雪山的日照金山让人忘却海拔。", spots:"木格措、新都桥、塔公草原、贡嘎山"},
+  {name:"丹巴", province:"四川", desc:"中国最美乡村，甲居藏寨的碉楼群散落在梨花与红叶之间，是千碉之国的精华。", spots:"甲居藏寨、中路藏寨、梭坡古碉群"},
+  {name:"甘孜", province:"四川", desc:"格萨尔王的故乡，317国道上的明珠。雅砻江大峡谷与卡瓦洛日雪山是深藏不露的绝世风景。", spots:"格萨尔王城、雅砻江大峡谷、德格印经院"},
+  {name:"新都桥", province:"四川", desc:"摄影家的天堂，秋天白杨林金黄一片。贡嘎雪山的日出在此毫无遮挡。", spots:"新都桥光影、贡嘎山观景台、塔公寺"},
+  {name:"若尔盖", province:"四川", desc:"川西北的绿洲，花湖在夏季盛开成花的海洋。黄河九曲第一湾的落日是摄影的终极画面。", spots:"花湖、黄河九曲第一湾、热尔草原"},
+
+  // 西藏深处
+  {name:"阿里", province:"西藏", desc:"世界屋脊的屋脊，冈仁波齐的神山、玛旁雍错的圣湖、札达土林的苍茫——是地球最不像地球的地方。", spots:"冈仁波齐、玛旁雍错、札达土林、古格王朝遗址"},
+  {name:"那曲", province:"西藏", desc:"藏北羌塘草原的无边无际，色林错的深蓝是西藏最大的湖泊。可可西里的边缘。", spots:"色林错、当惹雍错、羌塘草原"},
+  {name:"波密", province:"西藏", desc:"冰川之乡，米堆冰川末端延伸到海拔2400米。春天的桃花与雪山同框，是一生必看的画面。", spots:"米堆冰川、桃花沟、岗云杉林"},
+  {name:"墨脱", province:"西藏", desc:"中国最后一个通公路的县，热带雨林与雪山并存的神奇之地。需要边防证，但那份原始值得一切折腾。", spots:"果果塘大拐弯、雅鲁藏布大峡谷、门巴村寨"},
+  {name:"山南", province:"西藏", desc:"藏文化发源地，雍布拉康是西藏第一座宫殿。羊卓雍措的蓝是天堂的颜色。", spots:"羊卓雍措、雍布拉康、桑耶寺、拉姆拉错"},
+  {name:"珠峰大本营", province:"西藏", desc:"仰望世界之巅，珠穆朗玛峰的日出金山是一生一次的体验。海拔5200米，需边防证+环保车。", spots:"珠峰大本营、绒布寺、加乌拉山口"},
+
+  // 云南秘境
+  {name:"雨崩", province:"云南", desc:"不去天堂就去雨崩。梅里雪山脚下的世外桃源，需要徒步进入（或越野车），但神瀑与冰湖让每一步都值得。", spots:"雨崩村、神瀑、冰湖、笑农大本营"},
+  {name:"丙中洛", province:"云南", desc:"人神共居之地，怒江第一湾在此转弯。茶马古道上最后的秘境，云雾缭绕如仙境。", spots:"怒江第一湾、雾里村、秋那桶、茶马古道"},
+  {name:"临沧", province:"云南", desc:"世界佤乡，翁丁佤寨的火塘永不熄灭。古茶树的树龄超过三千年。", spots:"翁丁佤寨、沧源崖画、冰岛老寨"},
+  {name:"德钦", province:"云南", desc:"梅里雪山的最佳观景地，飞来寺的日照金山让所有人屏住呼吸。", spots:"梅里雪山、飞来寺、明永冰川"},
+  {name:"泸沽湖", province:"云南/四川", desc:"女儿国，摩梭人的走婚习俗与猪槽船一样古老。湖水清澈见底，水性杨花随波飘荡。", spots:"泸沽湖、里格半岛、走婚桥、女神湾"},
+  {name:"怒江", province:"云南", desc:"怒江大峡谷是世界第三大峡谷，澡堂会与溜索展现了傈僳族人的狂野生活。", spots:"怒江大峡谷、老姆登、知子罗、石月亮"},
+  {name:"保山", province:"云南", desc:"滇西粮仓，和顺古镇是茶马古道上最美的侨乡。火山热海的地质奇观让人赞吧。", spots:"和顺古镇、火山热海、银杏村"},
+  {name:"昭通", province:"云南", desc:"云南的北方入口，大山包的绝壁与黑颈鹤让这里成为摄影家的秘密基地。", spots:"大山包、豆沙关、小草坝"},
+
+  // 青海秘境
+  {name:"玉树", province:"青海", desc:"三江源，长江黄河澜沧江从这里出发。可可西里的藏羚羊与尕朵觉悟神山是高原的灵魂。", spots:"可可西里、三江源、尕朵觉悟神山、结古寺"},
+  {name:"德令哈", province:"青海", desc:"诗人海子笔下的城市，外星人遗址是未解之谜。托素湖与可鲁克湖是柴达木的一对眼泪。", spots:"外星人遗址、托素湖、哈拉湖"},
+  {name:"果洛", province:"青海", desc:"年保玉则的雪山与花海是神的花园（已关闭但外围可观）。阿尼玛卿雪山是藏区四大神山之一。", spots:"阿尼玛卿雪山、年保玉则外围、扎陵湖·鄂陵湖"},
+  {name:"茫崖", province:"青海", desc:"中国最孤独的城市，翡翠湖是柴达木盆地最纯净的绿。恶魔之眼艾肯泉在戈壁中喷涌。", spots:"翡翠湖、艾肯泉、火星营地、俄博梁"},
+  {name:"祁连", province:"青海", desc:"东方小瑞士，卓尔山的丹霞与油菜花是夏日最美的配色。祁连草原的牧歌从未停歇。", spots:"卓尔山、祁连草原、冰沟林海"},
+
+  // 甘肃秘境
+  {name:"临夏", province:"甘肃", desc:"中国小麦加，八坊十三巷的砖雕精美绝伦。清真美食在全甘肃首屈一指。", spots:"八坊十三巷、炳灵寺石窟、松鸣岩"},
+  {name:"扎尕那", province:"甘肃", desc:"洛克之路的尽头，石城扎尕那在晨雾中如创世之初。约瑟夫·洛克说这里是亚当和夏娃的诞生地。", spots:"扎尕那石城、仙女滩、洛克之路"},
+
+  // 新疆秘境
+  {name:"塔什库尔干", province:"新疆", desc:"帕米尔高原上的石头城，慕士塔格峰与卡拉库里湖的倒影是冰山来客的终极画面。需边防证。", spots:"慕士塔格峰、卡拉库里湖、石头城、红其拉甫"},
+  {name:"独山子", province:"新疆", desc:"独库公路的北起点，大峡谷的刀削斧劈让人目眩。一年只开放5个月的景观大道。", spots:"独山子大峡谷、独库公路"},
+  {name:"巴音布鲁克", province:"新疆", desc:"《飞驰人生》的取景地，九个落日在开都河的九曲十八弯同时倒映。", spots:"九曲十八弯、天鹅湖、巴音布鲁克草原"},
+  {name:"琼库什台", province:"新疆", desc:"天山深处的哈萨克古村落，人体草原的起伏线条是摄影师的最爱。只能自驾到达。", spots:"琼库什台草原、喀拉峻草原、人体草原"},
+  {name:"塔城", province:"新疆", desc:"中国西北角，巴克图口岸的俄罗斯风情与手风琴博物馆是意想不到的惊喜。", spots:"巴克图口岸、手风琴博物馆、伟人山"},
+  {name:"若羌", province:"新疆", desc:"中国面积最大的县，楼兰古城的神秘消失于此（需审批）。米兰遗址是丝路南道的见证。", spots:"楼兰博物馆、米兰遗址、阿尔金山"},
+  {name:"轮台", province:"新疆", desc:"塔里木胡杨林是全世界最大、最密集的原始胡杨林，秋天燃烧成金色的海。", spots:"塔里木胡杨林、沙漠公路"},
+
+  // 东北秘境
+  {name:"黑河", province:"黑龙江", desc:"中俄边境的冰雪之城，瑷珲古城记录着历史。与俄罗斯布拉戈维申斯克隔江相望，冬季可冰上过境。", spots:"瑷珲古城、五大连池、大平台雾凇"},
+  {name:"加格达奇", province:"黑龙江", desc:"大兴安岭的首府，嘎仙洞是鲜卑族的发源地。秋天的兴安岭如五彩地毯铺满大地。", spots:"嘎仙洞、大兴安岭原始森林"},
+  {name:"长白", province:"吉林", desc:"长白山西坡/南坡的野花与天池角度各不同。十五道沟的火山地貌如天然雕塑馆。", spots:"长白山天池、十五道沟、望天鹅"},
+
+  // 内蒙古秘境
+  {name:"额济纳旗", province:"内蒙古", desc:"千年胡杨林的秋色让全世界的摄影师为之疯狂。黑水城的西夏遗址在沙漠中若隐若现。", spots:"胡杨林、黑水城、居延海、怪树林"},
+  {name:"根河", province:"内蒙古", desc:"中国冷极，最低气温-58°C。敖鲁古雅的使鹿部落是中国最后的狩猎民族。", spots:"敖鲁古雅使鹿部落、根河湿地、冷极村"},
+  {name:"额尔古纳", province:"内蒙古", desc:"亚洲第一湿地的秋色如油画，白桦林沿着根河铺向天际。恩和俄罗斯民族乡的木刻楞房里飘出列巴香。", spots:"额尔古纳湿地、白桦林、恩和"},
+
+  // 华中/华南秘境
+  {name:"恩施·鹿院坪", province:"湖北", desc:"不通公路的天坑村落，瀑布群与地缝景观媲美恩施大峡谷，但更加原始。", spots:"鹿院坪、清江古河床"},
+  {name:"永州·上甘棠", province:"湖南", desc:"千年古村，周敦颐的后人世代居住于此。石桥流水，时光凝固在宋代的某个下午。", spots:"上甘棠古村、千家峒"},
+  {name:"黔东南·肇兴", province:"贵州", desc:"中国最美侗寨，五座鼓楼如五朵莲花开在山谷。侗族大歌是世界级非遗。", spots:"肇兴侗寨、堂安梯田"},
+  {name:"荔波·茂兰", province:"贵州", desc:"比小七孔更野的喀斯特原始森林，漏斗森林与溶洞探秘是探险者的最爱。", spots:"茂兰自然保护区、青龙潭、漏斗森林"},
+  {name:"百色", province:"广西", desc:"红色旅游与自然奇观的结合，乐业天坑群是世界最大的天坑群。通灵大峡谷的瀑布从165米高空坠落。", spots:"乐业天坑、通灵大峡谷、鹅泉"},
+  {name:"河池", province:"广西", desc:"刘三姐的故乡，巴马是世界长寿之乡，盘阳河的水据说能治百病。", spots:"巴马长寿村、七百弄、盘阳河"},
+  {name:"三江", province:"广西", desc:"程阳风雨桥是世界最美的桥梁之一，侗族百家宴的热情让人感动。", spots:"程阳八寨、风雨桥、侗族百家宴"},
+  {name:"靖西", province:"广西", desc:"小桂林，鹅泉的古桥倒影不输桂林山水，通灵大峡谷高悬瀑布。", spots:"鹅泉、通灵大峡谷、旧州古镇"},
+
+  // 华东秘境
+  {name:"嵊泗", province:"浙江", desc:"离上海最近的蔚蓝大海，枸杞岛的无人村被绿色藤蔓吞噬，如绿野仙踪。", spots:"枸杞岛、嵊山无人村、花鸟岛灯塔"},
+  {name:"楠溪江", province:"浙江", desc:"三百里楠溪江，三十六弯七十二滩。古村落群是中国乡土建筑的活化石。", spots:"石桅岩、丽水古街、狮子岩"},
+  {name:"松阳", province:"浙江", desc:"最后的江南秘境，悬崖上的陈家铺村与先锋书店是文艺青年的精神高地。", spots:"陈家铺村、杨家堂村、松阳老街"},
+  {name:"屏南", province:"福建", desc:"白水洋的十里平坦浅溪天下无双。漈下古村与龙潭村是闽东最安静的传统村落。", spots:"白水洋、龙潭村、漈下古村"},
+  {name:"平潭", province:"福建", desc:"中国大陆距离台湾最近的地方，蓝眼泪爆发时整片海滩如星河坠入人间。", spots:"蓝眼泪海滩、仙人井、风车田"},
+
+  // 台湾补充
+  {name:"台东", province:"台湾", desc:"台湾的后花园，伯朗大道的稻田如绿色海洋。绿岛的朝日温泉是世界三大海水温泉之一。", spots:"伯朗大道、绿岛、三仙台、知本温泉"},
+  {name:"嘉义", province:"台湾", desc:"阿里山小火车的起点，日出云海与神木森林是台湾最经典的风景。奋起湖便当飘香百年。", spots:"阿里山、奋起湖、桧意森活村"},
+];
+
+// ============================================================
+// 全局状态
+// ============================================================
+const STORAGE_KEY = 'random_travel_visited';
+let visitedCities = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+let availableCities = [];
+let wheelAngle = 0;           // 当前旋转角度（弧度）
+let spinning = false;
+let angularVelocity = 0;
+let animationId = null;
+let lastTime = 0;
+let canvas, ctx;
+let wheelRadius = 0;
+let wheelCenter = { x: 0, y: 0 };
+let dartActive = false;
+let lastMousePos = { x: 0, y: 0 };
+
+// ============================================================
+// 初始化
+// ============================================================
+function initAvailableCities() {
+  availableCities = CITIES.filter(c => !visitedCities.has(c.name));
+  updateStats();
+  renderVisitedPanel();
+}
+
+function updateStats() {
+  document.getElementById('statAvailable').textContent = availableCities.length;
+  document.getElementById('statVisited').textContent = visitedCities.size;
+  const total = visitedCities.size + availableCities.length;
+  document.getElementById('statRate').textContent = total > 0
+    ? Math.round((visitedCities.size / total) * 100) + '%' : '--';
+}
+
+// ============================================================
+// Canvas 设置 & 转盘绘制
+// ============================================================
+function setupCanvas() {
+  canvas = document.getElementById('wheelCanvas');
+  ctx = canvas.getContext('2d');
+
+  const stage = document.querySelector('.stage');
+  const size = Math.min(stage.clientWidth - 20, stage.clientHeight - 20, 700);
+  canvas.width = size;
+  canvas.height = size;
+  wheelRadius = size / 2 - 10;
+  wheelCenter = { x: size / 2, y: size / 2 };
+}
+
+function drawWheel() {
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+
+  const cities = availableCities;
+  if (cities.length === 0) {
+    // 所有城市都已去过
+    ctx.fillStyle = '#eee';
+    ctx.font = 'bold 24px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🎉 你已经走遍了全国！', width/2, height/2);
+    ctx.font = '16px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('点击"重置记录"重新开始', width/2, height/2 + 36);
+    return;
+  }
+
+  const N = cities.length;
+  const sliceAngle = (2 * Math.PI) / N;
+
+  // 渐变色板
+  const palette = [
+    '#e94560', '#f39c12', '#2ecc71', '#3498db', '#9b59b6',
+    '#1abc9c', '#e74c3c', '#f1c40f', '#27ae60', '#2980b9',
+    '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#c0392b',
+    '#7f8c8d', '#f39c12', '#2ecc71', '#e94560', '#3498db',
+  ];
+
+  ctx.save();
+  ctx.translate(wheelCenter.x, wheelCenter.y);
+  ctx.rotate(wheelAngle);
+
+  // 外圈发光
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius + 8, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(226,176,74,0.15)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius + 2, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(226,176,74,0.4)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // 绘制每个扇区
+  for (let i = 0; i < N; i++) {
+    const startAngle = i * sliceAngle - Math.PI / 2;
+    const endAngle = startAngle + sliceAngle;
+
+    // 扇区填充
+    const color = palette[i % palette.length];
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, wheelRadius, startAngle, endAngle);
+    ctx.closePath();
+
+    // 渐变
+    const grad = ctx.createRadialGradient(0, 0, wheelRadius * 0.2, 0, 0, wheelRadius);
+    grad.addColorStop(0, lightenColor(color, 0.3));
+    grad.addColorStop(1, color);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 扇区边框
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 城市名称
+    ctx.save();
+    ctx.rotate(startAngle + sliceAngle / 2);
+
+    // 文字径向方向
+    const textRadius = wheelRadius * 0.82;
+    ctx.fillStyle = '#fff';
+    ctx.font = `${Math.max(9, Math.min(13, wheelRadius / 23))}px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 文字阴影增强可读性
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 2;
+    ctx.fillText(cities[i].name, textRadius, 0);
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
+  // 中心装饰圆
+  const centerRad = wheelRadius * 0.12;
+
+  // 外圈
+  ctx.beginPath();
+  ctx.arc(0, 0, centerRad + 6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fill();
+
+  // 主圆
+  const centerGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, centerRad);
+  centerGrad.addColorStop(0, '#f5d78c');
+  centerGrad.addColorStop(0.7, '#e2b04a');
+  centerGrad.addColorStop(1, '#b8860b');
+  ctx.beginPath();
+  ctx.arc(0, 0, centerRad, 0, Math.PI * 2);
+  ctx.fillStyle = centerGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 中心图标
+  ctx.fillStyle = '#fff';
+  ctx.font = `${centerRad * 1.2}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🎯', 0, 1);
+
+  // 外圈装饰边框
+  ctx.beginPath();
+  ctx.arc(0, 0, wheelRadius, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(226,176,74,0.6)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // 指针标记（在外圈顶部）
+  ctx.beginPath();
+  ctx.moveTo(0, -wheelRadius - 14);
+  ctx.lineTo(-12, -wheelRadius - 34);
+  ctx.lineTo(12, -wheelRadius - 34);
+  ctx.closePath();
+  // 渐变填充
+  const markerGrad = ctx.createLinearGradient(0, -wheelRadius - 34, 0, -wheelRadius - 14);
+  markerGrad.addColorStop(0, '#e94560');
+  markerGrad.addColorStop(1, '#ff6b81');
+  ctx.fillStyle = markerGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function lightenColor(hex, factor) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const lr = Math.min(255, Math.round(r + (255 - r) * factor));
+  const lg = Math.min(255, Math.round(g + (255 - g) * factor));
+  const lb = Math.min(255, Math.round(b + (255 - b) * factor));
+  return `rgb(${lr},${lg},${lb})`;
+}
+
+// ============================================================
+// 动画循环
+// ============================================================
+function animate(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.1); // cap at 100ms
+  lastTime = timestamp;
+
+  if (spinning) {
+    // 应用角速度
+    wheelAngle += angularVelocity * dt;
+    wheelAngle = wheelAngle % (Math.PI * 2);
+
+    // 减速（摩擦系数）
+    if (!dartActive) {
+      // 还在等待投掷，保持较快旋转
+      angularVelocity *= 0.9995;
+      // 最低保持一定速度
+      if (angularVelocity < 3) angularVelocity = 3;
+    } else {
+      // 等待被点击（dart active）
+    }
+  }
+
+  drawWheel();
+
+  // 更新飞镖光标位置
+  if (dartActive) {
+    const dart = document.getElementById('dartCursor');
+    dart.style.left = lastMousePos.x + 'px';
+    dart.style.top = lastMousePos.y + 'px';
+  }
+
+  animationId = requestAnimationFrame(animate);
+}
+
+// ============================================================
+// 开始旋转
+// ============================================================
+function startSpin() {
+  if (availableCities.length === 0) {
+    alert('🎉 恭喜！你已经走遍了所有城市！\n请点击"重置记录"重新开始。');
+    return;
+  }
+
+  if (spinning) return;
+
+  spinning = true;
+  dartActive = true;
+
+  // 随机初始角速度（快！）
+  angularVelocity = 8 + Math.random() * 14; // 8-22 rad/s
+
+  // UI 变化
+  canvas.classList.add('dart-mode');
+  document.getElementById('dartCursor').classList.add('active');
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStart').textContent = '🎯 请投掷飞镖！';
+
+  // 提示
+  showToast('🎯 鼠标已变飞镖，点击转盘投掷！');
+}
+
+// ============================================================
+// 飞镖投掷处理
+// ============================================================
+canvas = document.getElementById('wheelCanvas'); // placeholder, reassigned in init
+
+function handleDartThrow(e) {
+  if (!dartActive || !spinning) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const clickX = e.clientX - rect.left;
+  const clickY = e.clientY - rect.top;
+
+  // 检查是否点击在转盘上
+  const dx = clickX - wheelCenter.x;
+  const dy = clickY - wheelCenter.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+
+  if (dist > wheelRadius + 20) {
+    // 没点在转盘上，忽略
+    return;
+  }
+
+  // 计算点击位置对应的角度（考虑当前旋转）
+  const clickAngle = Math.atan2(dy, dx); // [-PI, PI]
+  // 转换到转盘的角度空间（减去wheelAngle）
+  let sectorAngle = clickAngle - wheelAngle;
+  // 标准化到 [0, 2PI)
+  sectorAngle = ((sectorAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+
+  // 找到对应的扇区
+  const N = availableCities.length;
+  const sliceAngle = (2 * Math.PI) / N;
+  // 扇区0从 -PI/2 开始（即12点方向）
+  const normalizedAngle = ((sectorAngle + Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  const sectorIndex = Math.floor(normalizedAngle / sliceAngle);
+
+  const city = availableCities[sectorIndex];
+
+  // 飞镖投中！停止旋转并处理
+  dartHit(city, e.clientX, e.clientY);
+}
+
+function dartHit(city, x, y) {
+  // 停止旋转 & 飞镖模式
+  dartActive = false;
+  spinning = false;
+  angularVelocity = 0;
+
+  canvas.classList.remove('dart-mode');
+  document.getElementById('dartCursor').classList.remove('active');
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStart').textContent = '🎪 开始旋转';
+
+  // 粒子特效
+  spawnParticles(x, y);
+
+  // 将选中扇区旋转到顶部（动画，简便起见直接设置）
+  const N = availableCities.length;
+  const sliceAngle = (2 * Math.PI) / N;
+  const cityIdx = availableCities.indexOf(city);
+  const targetSectorCenter = cityIdx * sliceAngle + sliceAngle / 2; // 从12点顺时针
+  // 我们需要wheelAngle使该扇区中心对准顶部（-PI/2）
+  wheelAngle = -Math.PI / 2 - targetSectorCenter + sliceAngle / 2;
+
+  // 记录已访问
+  visitedCities.add(city.name);
+  saveVisited();
+
+  // 更新可用城市
+  initAvailableCities();
+
+  // 显示弹窗
+  setTimeout(() => showModal(city), 400);
+}
+
+// ============================================================
+// 粒子特效
+// ============================================================
+function spawnParticles(x, y) {
+  const emojis = ['✨', '🌟', '💫', '🎯', '🎪', '✈️', '🗺️', '📍'];
+  for (let i = 0; i < 16; i++) {
+    const particle = document.createElement('span');
+    particle.className = 'particle';
+    particle.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    particle.style.left = x + 'px';
+    particle.style.top = y + 'px';
+    particle.style.setProperty('--dx', (Math.random() - 0.5) * 200 + 'px');
+    particle.style.setProperty('--dy', (Math.random() - 0.5) * 200 + 'px');
+    particle.style.fontSize = (14 + Math.random() * 20) + 'px';
+    particle.style.animationDuration = (0.5 + Math.random() * 0.8) + 's';
+    document.body.appendChild(particle);
+    setTimeout(() => particle.remove(), 1500);
+  }
+}
+
+// ============================================================
+// 弹窗
+// ============================================================
+function showModal(city) {
+  document.getElementById('modalEmoji').textContent = ['🎯', '✈️', '🗺️', '🎪', '🌟'][Math.floor(Math.random() * 5)];
+  document.getElementById('modalCity').textContent = city.name;
+  document.getElementById('modalProvince').textContent = city.province;
+  document.getElementById('modalDesc').innerHTML = `
+    <strong>🏛️ 必游景点</strong>
+    ${city.spots}<br><br>
+    <strong>📖 城市印象</strong>
+    ${city.desc}
+  `;
+  document.getElementById('modalOverlay').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('show');
+}
+
+// 点击弹窗遮罩关闭
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'modalOverlay') closeModal();
+});
+
+// ============================================================
+// 已访问面板
+// ============================================================
+function renderVisitedPanel() {
+  const panel = document.getElementById('visitedPanel');
+  const emptyEl = document.getElementById('vpEmpty');
+  const items = Array.from(visitedCities);
+
+  // 移除旧项
+  panel.querySelectorAll('.vp-item').forEach(el => el.remove());
+
+  if (items.length === 0) {
+    emptyEl.style.display = 'block';
+  } else {
+    emptyEl.style.display = 'none';
+    items.forEach(cityName => {
+      const div = document.createElement('div');
+      div.className = 'vp-item';
+      div.textContent = cityName;
+      div.title = cityName;
+      panel.appendChild(div);
+    });
+  }
+}
+
+function toggleVisitedPanel() {
+  const panel = document.getElementById('visitedPanel');
+  panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
+}
+
+function resetVisited() {
+  if (visitedCities.size === 0) return;
+  if (!confirm(`确定要清除全部 ${visitedCities.size} 条旅行记录吗？\n这将重置所有城市为"未去过"状态。`)) return;
+  visitedCities.clear();
+  saveVisited();
+  initAvailableCities();
+  wheelAngle = 0;
+  drawWheel();
+  showToast('🔄 记录已重置，所有城市重新可选！');
+}
+
+function saveVisited() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(visitedCities)));
+}
+
+// ============================================================
+// Toast 提示
+// ============================================================
+function showToast(msg) {
+  let toast = document.getElementById('toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.style.cssText = `
+      position: fixed;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--surface);
+      color: var(--gold);
+      padding: 10px 24px;
+      border-radius: 50px;
+      font-size: 0.9rem;
+      z-index: 200;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      border: 1px solid rgba(226,176,74,0.3);
+      letter-spacing: 1px;
+    `;
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.style.opacity = '1';
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+}
+
+// ============================================================
+// 鼠标跟踪
+// ============================================================
+document.addEventListener('mousemove', (e) => {
+  lastMousePos = { x: e.clientX, y: e.clientY };
+});
+
+// ============================================================
+// 事件绑定
+// ============================================================
+function init() {
+  setupCanvas();
+  initAvailableCities();
+  drawWheel();
+
+  // 飞镖投掷事件
+  canvas.addEventListener('click', (e) => {
+    if (dartActive && spinning) {
+      handleDartThrow(e);
+    }
+  });
+
+  // 键盘空格键也可触发旋转
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !spinning && document.activeElement === document.body) {
+      e.preventDefault();
+      startSpin();
+    }
+  });
+
+  // 窗口大小变化
+  window.addEventListener('resize', () => {
+    setupCanvas();
+    drawWheel();
+  });
+
+  // 启动动画
+  lastTime = 0;
+  animationId = requestAnimationFrame(animate);
+}
+
+// 启动
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
