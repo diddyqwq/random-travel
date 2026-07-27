@@ -17,7 +17,7 @@
 
 直接在浏览器中打开 `index.html` 即可使用！
 
-或访问 GitHub Pages：`https://diddyqwq.github.io/random-travel`
+或访问 GitHub Pages：**[https://diddyqwq.github.io/random-travel/](https://diddyqwq.github.io/random-travel/)**
 
 ## ⌨️ 操作方式
 
